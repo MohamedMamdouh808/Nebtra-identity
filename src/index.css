@@ -729,7 +729,7 @@ button {
   flex-shrink: 0;
 }
 
-/* Logo Variation Cards */
+/* Variation Cards */
 .variation-card {
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-surface);
@@ -1458,6 +1458,100 @@ input[type='range'].nebtra-range::-webkit-slider-thumb {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
+}
+
+/* Motion Graphic Logo Reel Studio */
+.motion-studio-shell {
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.motion-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #111214;
+  cursor: pointer;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.motion-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.motion-rec-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background-color: rgba(17, 18, 20, 0.88);
+  color: #f4f3ef;
+  border: 1px solid #ff4d2a;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.motion-transport {
+  padding: 16px 20px;
+  background-color: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.motion-scrubber-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.motion-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chapter-chip {
+  padding: 4px 9px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-surface);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.chapter-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.chapter-chip.active {
+  border-color: var(--accent-signal);
+  background-color: var(--accent-signal-soft);
+  color: var(--accent-signal-ink);
+}
+
+.motion-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* Footer */

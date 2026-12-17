@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   Eye,
+  Film,
   Grid,
   Layers,
   Moon,
@@ -23,6 +24,7 @@ import {
   type PsdLayerSpec,
 } from './data/brandData';
 import { NebtraLockup, NebtraMark } from './components/NebtraLogo';
+import { LogoMotionStudio } from './components/LogoMotionStudio';
 import { FacetedModularPattern, GenerativeMeshPattern } from './components/BrandPatterns';
 import { TelemetryDeck, type TelemetryLogEntry } from './components/TelemetryDeck';
 
@@ -174,6 +176,9 @@ export function App() {
             <a href="#logo-system" className="nav-link">
               <span className="nav-num">02</span> Logo
             </a>
+            <a href="#motion-reel" className="nav-link">
+              <span className="nav-num">02.5</span> Motion
+            </a>
             <a href="#palette" className="nav-link">
               <span className="nav-num">03</span> Palette
             </a>
@@ -250,6 +255,10 @@ export function App() {
                   <a href="#telemetry" className="btn btn-primary">
                     <Terminal size={14} />
                     Open OS Telemetry
+                  </a>
+                  <a href="#motion-reel" className="btn">
+                    <Film size={14} />
+                    Watch Motion Reel
                   </a>
                   <a href="#logo-system" className="btn">
                     <Layers size={14} />
@@ -651,6 +660,29 @@ export function App() {
                 ))}
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* SECTION 02.5 — MOTION GRAPHIC LOGO REEL (1080P 60FPS + WEBM EXPORT) */}
+        <section id="motion-reel" className="brand-section">
+          <div className="container">
+            <div className="section-header">
+              <div>
+                <div className="section-kicker">02.5 / MOTION IDENTITY &amp; BROADCAST LOGO REEL</div>
+                <h2 className="section-title">Logo Motion Graphic Studio</h2>
+              </div>
+              <div className="section-meta">
+                Real-time 1920×1080 60fps choreographed reveal of the exact 4-layer{' '}
+                <code className="mono">nebtra-logo.psd</code> mark and wordmark in both Dark and Light cuts—with
+                1-click Full HD <code className="mono">.webm</code> video export.
+              </div>
+            </div>
+
+            <LogoMotionStudio
+              siteTheme={theme}
+              onPushLog={pushLog}
+              onShowToast={showToast}
+            />
           </div>
         </section>
 
