@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Clapperboard,
   Download,
   Film,
   Grid,
+  Maximize2,
   Moon,
   Pause,
   Play,
   Repeat,
   RotateCcw,
+  Sparkles,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { PSD_ICON_LAYERS } from '../data/brandData';
 
@@ -18,10 +23,12 @@ interface LogoMotionStudioProps {
   onShowToast: (msg: string) => void;
 }
 
+type StudioTab = 'official' | 'vector';
+
 const W = 1920;
 const H = 1080;
 const DURATION = 5.2; // seconds
-const HOLD_STOP_TIME = 4.35; // clean end-card frame when loop is off
+const HOLD_STOP_TIME = 4.35;
 
 // Calibrated motion easing functions
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -36,7 +43,6 @@ const easeOutBack = (x: number) => {
 };
 const seg = (t: number, start: number, end: number) => clamp01((t - start) / (end - start));
 
-// Pre-parsed polygon vertices from PSD_ICON_LAYERS
 const PARSED_POLYS = PSD_ICON_LAYERS.map((layer) => ({
   ...layer,
   pts: layer.points.split(' ').map((pair) => {
@@ -67,6 +73,74 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   onPushLog,
   onShowToast,
 }) => {
+  const [activeTab, setActiveTab] = useState<StudioTab>('official');
+
+  // ------------------------------------------------------------------
+  // TAB 1: Official Cinematic MP4 Video Player State
+  // ------------------------------------------------------------------
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoSrc = `${import.meta.env.BASE_URL}assets/nebtra-official-motion-reel.mp4`;
+  const [vidPlaying, setVidPlaying] = useState(true);
+  const [vidMuted, setVidMuted] = useState(true);
+  const [vidLoop, setVidLoop] = useState(true);
+  const [vidSpeed, setVidSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [vidTime, setVidTime] = useState(0);
+  const [vidDuration, setVidDuration] = useState(10.0);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.playbackRate = vidSpeed;
+  }, [vidSpeed, activeTab]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (activeTab === 'official') {
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReduced) {
+        v.play()
+          .then(() => setVidPlaying(true))
+          .catch(() => setVidPlaying(false));
+      } else {
+        setVidPlaying(false);
+      }
+    } else {
+      v.pause();
+      setVidPlaying(false);
+    }
+  }, [activeTab]);
+
+  const toggleVidPlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().then(() => setVidPlaying(true)).catch(() => {});
+    } else {
+      v.pause();
+      setVidPlaying(false);
+    }
+  };
+
+  const handleVidReplay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().then(() => setVidPlaying(true)).catch(() => {});
+    onPushLog('MOTION', 'Replayed NEBTRA Official Cinematic Logo Film (MP4)');
+  };
+
+  const handleVidFullscreen = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.requestFullscreen) {
+      v.requestFullscreen().catch(() => {});
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // TAB 2: Interactive 60fps 1080p Vector Canvas Studio State
+  // ------------------------------------------------------------------
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number>(0);
   const lastFrameRef = useRef<number>(0);
@@ -85,7 +159,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
 
-  // Loaded & tinted PSD mask bitmaps
   const masksRef = useRef<{
     wordDark?: HTMLCanvasElement;
     wordLight?: HTMLCanvasElement;
@@ -94,14 +167,12 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     ready: boolean;
   }>({ ready: false });
 
-  // Sync reel theme with site theme unless user explicitly chose a reel cut
   useEffect(() => {
     if (!themeLockedByUser) {
       setReelTheme(siteTheme);
     }
   }, [siteTheme, themeLockedByUser]);
 
-  // Preload exact PSD wordmark & tagline masks and build crisp tinted canvases
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
     const wordImg = new Image();
@@ -129,7 +200,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     tagImg.src = `${base}assets/nebtra-tagline-mask.png`;
   }, []);
 
-  // Core deterministic 1920x1080 frame renderer at timestamp `t` (0..DURATION)
   const renderFrame = useCallback(
     (t: number) => {
       const canvas = canvasRef.current;
@@ -144,12 +214,10 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       const muted = isDark ? '#A3A8B0' : '#555A64';
       const coral = '#FF4D2A';
 
-      // Clear background
       ctx.save();
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle architectural dot/grid texture
       const gridAlpha = easeOutQuart(seg(t, 0.0, 0.7)) * (1 - easeInOutQuart(seg(t, 4.55, 5.15)));
       if (showHud) {
         ctx.strokeStyle = `rgba(${inkRgb}, ${0.055 * gridAlpha})`;
@@ -167,9 +235,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.stroke();
       }
 
-      // ------------------------------------------------------------------
-      // PHASE 1: Center Crosshair & 41° Diagonal Construction Guides
-      // ------------------------------------------------------------------
       const crossIn = easeOutExpo(seg(t, 0.02, 0.62));
       const crossFade = 1 - easeInOutQuart(seg(t, 1.55, 2.25));
       if (crossIn > 0 && crossFade > 0.01) {
@@ -187,7 +252,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.lineTo(cx, cy + arm * 0.75);
         ctx.stroke();
 
-        // 41-degree construction diagonals matching PSD chevron slope (dy/dx = 50/58)
         const dArm = 360 * easeOutExpo(seg(t, 0.14, 0.75));
         const dx = dArm * 0.757;
         const dy = dArm * 0.653;
@@ -201,7 +265,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Center coral targeting reticle
         ctx.strokeStyle = coral;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -210,13 +273,9 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      // ------------------------------------------------------------------
-      // PHASE 2 & 3: Lockup Layout Math (Exact 715 x 180 PSD proportions)
-      // ------------------------------------------------------------------
       const glideT = easeInOutQuart(seg(t, 1.52, 2.38));
       const exitT = loop ? easeInOutQuart(seg(t, 4.55, 5.12)) : 0;
 
-      // Scale transitions smoothly from large centered mark (1.58x) to balanced lockup (1.45x)
       const scale = 1.62 - 0.14 * glideT;
       const fullLockupW = 715 * scale;
       const iconW = 185 * scale;
@@ -227,14 +286,12 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       const iconX = startIconX + (endIconX - startIconX) * glideT;
       const iconY = (H - iconH) / 2 - 14;
 
-      // Global exit clip & fade for seamless loop
       ctx.save();
       if (exitT > 0) {
         ctx.globalAlpha = 1 - exitT;
         ctx.translate(0, -28 * exitT);
       }
 
-      // Kinetic Impact Diamond when the 4 polygons snap together (t = 1.24..1.70)
       const impactP = seg(t, 1.24, 1.72);
       if (impactP > 0 && impactP < 1) {
         const exp = easeOutExpo(impactP);
@@ -256,7 +313,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      // Draw the 4 EXACT PSD Icon Polygons with choreographed directional assembly
       const layerSpecs: Record<
         string,
         { start: number; end: number; fromX: number; fromY: number }
@@ -279,9 +335,8 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
 
         ctx.save();
         ctx.globalAlpha = clamp01(rawP * 2.2) * (1 - exitT);
-        // Translate around mark center for subtle mechanical scale snap
-        const mcx = iconX + (92.5 * scale);
-        const mcy = iconY + (90 * scale);
+        const mcx = iconX + 92.5 * scale;
+        const mcy = iconY + 90 * scale;
         ctx.translate(mcx + ox, mcy + oy);
         ctx.scale(popScale, popScale);
         ctx.translate(-92.5 * scale, -90 * scale);
@@ -299,9 +354,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      // ------------------------------------------------------------------
-      // PHASE 3: Exact PSD Wordmark Wipe + Signal Coral Cursor + Tagline Rise
-      // ------------------------------------------------------------------
       const wordX = iconX + 238 * scale;
       const wordY = iconY + 21 * scale;
       const wordW = 476 * scale;
@@ -325,7 +377,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.drawImage(wordCanvas, wordX + slideOffset, wordY, wordW, wordH);
         ctx.restore();
 
-        // Crisp Signal Coral sweeping vertical scanner bar leading the wipe
         const barAlpha =
           clamp01(seg(t, 1.82, 1.94)) * (1 - clamp01(seg(t, 2.48, 2.72)));
         if (barAlpha > 0.01) {
@@ -349,9 +400,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      // ------------------------------------------------------------------
-      // PHASE 4: Diagonal 41° Specular Light Sweep across the complete lockup
-      // ------------------------------------------------------------------
       const sweepP = seg(t, 2.88, 3.58);
       if (sweepP > 0 && sweepP < 1) {
         const sx = iconX - 180 + (fullLockupW + 360) * easeInOutQuart(sweepP);
@@ -370,7 +418,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      // Swiss Lower Manifesto Rule (subtle brand sign-off)
       const subP = easeOutExpo(seg(t, 2.65, 3.35));
       if (subP > 0) {
         const ruleY = iconY + iconH + 74;
@@ -395,11 +442,8 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.restore();
       }
 
-      ctx.restore(); // end global exit transform
+      ctx.restore();
 
-      // ------------------------------------------------------------------
-      // DIRECTOR'S CUT TELEMETRY HUD (Optional Broadcast Frame Overlay)
-      // ------------------------------------------------------------------
       if (showHud) {
         const pad = 56;
         const brk = 26;
@@ -407,7 +451,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.strokeStyle = `rgba(${inkRgb}, 0.28)`;
         ctx.lineWidth = 2;
 
-        // 4 Corner Registration Brackets
         const corners: [number, number, number, number][] = [
           [pad, pad, 1, 1],
           [W - pad, pad, -1, 1],
@@ -422,7 +465,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         }
         ctx.stroke();
 
-        // Top-left & Top-right HUD metadata
         ctx.font = '600 16px "JetBrains Mono", monospace';
         ctx.fillStyle = coral;
         ctx.textAlign = 'left';
@@ -436,7 +478,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
           pad + 24
         );
 
-        // Bottom-left phase readout
         const phaseLabel =
           t < 0.45
             ? '01 / GRID CALIBRATION'
@@ -451,7 +492,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.fillStyle = muted;
         ctx.fillText(phaseLabel, pad + 18, H - pad - 14);
 
-        // Bottom-right timecode
         const frames = Math.floor((t % 1) * 60);
         const secs = Math.floor(t);
         const tc = `00:00:0${secs}:${String(frames).padStart(2, '0')} / 00:00:05:12`;
@@ -459,7 +499,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.fillStyle = ink;
         ctx.fillText(tc, W - pad - 18, H - pad - 14);
 
-        // Thin Coral progress bar at bottom edge
         ctx.fillStyle = `rgba(${inkRgb}, 0.1)`;
         ctx.fillRect(pad, H - pad + 14, W - pad * 2, 3);
         ctx.fillStyle = coral;
@@ -470,8 +509,8 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     [reelTheme, showHud, loop]
   );
 
-  // Main 60fps animation loop
   useEffect(() => {
+    if (activeTab !== 'vector') return;
     lastFrameRef.current = performance.now();
 
     const step = (now: number) => {
@@ -496,9 +535,8 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
 
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [playing, speed, loop, recording, renderFrame]);
+  }, [activeTab, playing, speed, loop, recording, renderFrame]);
 
-  // Real 1080p 60fps .webm Video Export using MediaRecorder
   const handleExportVideo = async () => {
     const canvas = canvasRef.current;
     if (!canvas || recording) return;
@@ -592,183 +630,340 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
 
   return (
     <div className="motion-studio-shell">
-      {/* Studio Header Bar */}
+      {/* Mode Switcher Bar: Official 3D MP4 Reel vs Interactive 60fps Vector Engine */}
       <div className="stage-toolbar">
-        <div className="stage-toolbar-left">
-          <span className="pulse-dot coral" />
-          <strong>NEBTRA MOTION GRAPHIC REEL</strong>
-          <span style={{ opacity: 0.7 }}>
-            1920×1080 Full HD · 60 FPS · Exact PSD 4-Polygon Kinetic Assembly
-          </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <div className="theme-toggle" style={{ minHeight: 36 }} role="tablist" aria-label="Motion reel source">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'official'}
+              className={`theme-btn ${activeTab === 'official' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('official');
+                onPushLog('MOTION', 'Loaded Official 3D Cinematic Logo Film (MP4)');
+              }}
+            >
+              <Clapperboard size={12} />
+              01 / Cinematic Film (MP4)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'vector'}
+              className={`theme-btn ${activeTab === 'vector' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('vector');
+                onPushLog('MOTION', 'Loaded Interactive 60fps Vector Motion Engine');
+              }}
+            >
+              <Sparkles size={12} />
+              02 / 60fps Vector Engine
+            </button>
+          </div>
         </div>
 
         <div className="stage-toolbar-actions">
-          <div className="theme-toggle" style={{ minHeight: 34 }} role="group" aria-label="Reel backdrop theme">
-            <button
-              type="button"
-              className={`theme-btn ${reelTheme === 'dark' ? 'active' : ''}`}
+          {activeTab === 'official' ? (
+            <a
+              href={videoSrc}
+              download="nebtra-official-motion-reel.mp4"
+              className="btn btn-sm btn-primary"
               onClick={() => {
-                setReelTheme('dark');
-                setThemeLockedByUser(true);
-                onPushLog('MOTION', 'Switched motion reel → OBSIDIAN DARK CUT');
+                onShowToast('Downloading nebtra-official-motion-reel.mp4');
+                onPushLog('EXPORT', 'Downloaded Official NEBTRA Cinematic Film (MP4)');
               }}
             >
-              <Moon size={12} />
-              Dark Cut
-            </button>
-            <button
-              type="button"
-              className={`theme-btn ${reelTheme === 'light' ? 'active' : ''}`}
-              onClick={() => {
-                setReelTheme('light');
-                setThemeLockedByUser(true);
-                onPushLog('MOTION', 'Switched motion reel → ALABASTER LIGHT CUT');
-              }}
-            >
-              <Sun size={12} />
-              Light Cut
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={recording}
-            onClick={handleExportVideo}
-          >
-            <Download size={13} />
-            {recording ? `Recording ${recordProgress}%` : 'Export 1080p Video (.webm)'}
-          </button>
-        </div>
-      </div>
-
-      {/* 16:9 Cinema Viewport */}
-      <div
-        className="motion-viewport"
-        onClick={() => {
-          if (recording) return;
-          setPlaying((p) => !p);
-        }}
-        title="Click viewport to Play / Pause"
-      >
-        <canvas
-          ref={canvasRef}
-          width={W}
-          height={H}
-          className="motion-canvas"
-          aria-label="NEBTRA logo motion graphic video animation"
-        />
-
-        {recording && (
-          <div className="motion-rec-badge mono tabular">
-            <span className="pulse-dot coral" />
-            EXPORTING 1920×1080 WEBM · {recordProgress}%
-          </div>
-        )}
-      </div>
-
-      {/* Broadcast Video Transport & Scrubber Bar */}
-      <div className="motion-transport">
-        <div className="motion-scrubber-row">
-          <input
-            type="range"
-            min={0}
-            max={DURATION}
-            step={0.01}
-            value={displayTime}
-            disabled={recording}
-            aria-label="Motion reel timeline scrubber"
-            className="nebtra-range"
-            onChange={(e) => handleScrub(Number(e.target.value))}
-          />
-          <div className="motion-chapters">
-            {chapterMarkers.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                className={`chapter-chip ${
-                  displayTime >= c.t && displayTime < c.t + 0.9 ? 'active' : ''
-                }`}
-                onClick={() => handleScrub(c.t)}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="motion-controls-row">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-sm btn-inverted"
-              disabled={recording}
-              onClick={() => {
-                if (!playing && timeRef.current >= HOLD_STOP_TIME - 0.05) {
-                  timeRef.current = 0;
-                }
-                setPlaying((p) => !p);
-              }}
-            >
-              {playing ? <Pause size={13} /> : <Play size={13} />}
-              {playing ? 'Pause' : 'Play'}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={recording}
-              onClick={handleReplay}
-            >
-              <RotateCcw size={13} />
-              Replay
-            </button>
-
-            <span className="mono tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)', paddingInline: 6 }}>
-              {displayTime.toFixed(2)}s / {DURATION.toFixed(2)}s
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <div style={{ display: 'inline-flex', gap: 4 }} role="group" aria-label="Playback speed">
-              {([0.5, 1, 1.5] as const).map((s) => (
+              <Download size={13} />
+              Download Official MP4
+            </a>
+          ) : (
+            <>
+              <div className="theme-toggle" style={{ minHeight: 34 }} role="group" aria-label="Reel backdrop theme">
                 <button
-                  key={s}
                   type="button"
-                  className={`btn btn-sm ${speed === s ? 'btn-primary' : ''}`}
-                  style={{ minWidth: 44 }}
-                  onClick={() => setSpeed(s)}
+                  className={`theme-btn ${reelTheme === 'dark' ? 'active' : ''}`}
+                  onClick={() => {
+                    setReelTheme('dark');
+                    setThemeLockedByUser(true);
+                    onPushLog('MOTION', 'Switched vector reel → OBSIDIAN DARK CUT');
+                  }}
                 >
-                  {s}×
+                  <Moon size={12} />
+                  Dark Cut
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className={`theme-btn ${reelTheme === 'light' ? 'active' : ''}`}
+                  onClick={() => {
+                    setReelTheme('light');
+                    setThemeLockedByUser(true);
+                    onPushLog('MOTION', 'Switched vector reel → ALABASTER LIGHT CUT');
+                  }}
+                >
+                  <Sun size={12} />
+                  Light Cut
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={recording}
+                onClick={handleExportVideo}
+              >
+                <Download size={13} />
+                {recording ? `Recording ${recordProgress}%` : 'Export 1080p (.webm)'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* TAB 1: OFFICIAL CINEMATIC MP4 REEL */}
+      {activeTab === 'official' ? (
+        <>
+          <div className="motion-viewport" onClick={toggleVidPlay} title="Click video to Play / Pause">
+            <video
+              ref={videoRef}
+              src={videoSrc}
+              muted={vidMuted}
+              loop={vidLoop}
+              playsInline
+              preload="auto"
+              className="motion-canvas"
+              style={{ objectFit: 'cover', backgroundColor: '#F4F3EF' }}
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) setVidDuration(dur);
+              }}
+              onTimeUpdate={(e) => setVidTime(e.currentTarget.currentTime)}
+              onPlay={() => setVidPlaying(true)}
+              onPause={() => setVidPlaying(false)}
+            />
+            <div className="motion-film-pill mono">
+              <span className="pulse-dot coral" />
+              OFFICIAL NEBTRA BRAND FILM · HD MP4
+            </div>
+          </div>
+
+          <div className="motion-transport">
+            <div className="motion-scrubber-row">
+              <input
+                type="range"
+                min={0}
+                max={vidDuration || 10}
+                step={0.02}
+                value={vidTime}
+                aria-label="Official film timeline scrubber"
+                className="nebtra-range"
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setVidTime(next);
+                  if (videoRef.current) videoRef.current.currentTime = next;
+                }}
+              />
             </div>
 
-            <button
-              type="button"
-              className={`btn btn-sm ${showHud ? 'btn-inverted' : ''}`}
-              onClick={() => setShowHud((v) => !v)}
-            >
-              <Grid size={12} />
-              {showHud ? 'Director HUD' : 'Clean Cut'}
-            </button>
+            <div className="motion-controls-row">
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <button type="button" className="btn btn-sm btn-inverted" onClick={toggleVidPlay}>
+                  {vidPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  {vidPlaying ? 'Pause' : 'Play'}
+                </button>
 
-            <button
-              type="button"
-              className={`btn btn-sm ${loop ? 'btn-inverted' : ''}`}
-              onClick={() => setLoop((v) => !v)}
-            >
-              <Repeat size={12} />
-              {loop ? 'Loop On' : 'End Card'}
-            </button>
+                <button type="button" className="btn btn-sm" onClick={handleVidReplay}>
+                  <RotateCcw size={13} />
+                  Replay
+                </button>
 
-            <span className="badge coral">
-              <Film size={11} />
-              60 FPS
-            </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setVidMuted((m) => !m)}
+                  aria-label={vidMuted ? 'Unmute video' : 'Mute video'}
+                >
+                  {vidMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  {vidMuted ? 'Muted' : 'Sound On'}
+                </button>
+
+                <span className="mono tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)', paddingInline: 6 }}>
+                  {vidTime.toFixed(2)}s / {vidDuration.toFixed(2)}s
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'inline-flex', gap: 4 }} role="group" aria-label="Video playback speed">
+                  {([0.5, 1, 1.5] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`btn btn-sm ${vidSpeed === s ? 'btn-primary' : ''}`}
+                      style={{ minWidth: 44 }}
+                      onClick={() => setVidSpeed(s)}
+                    >
+                      {s}×
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className={`btn btn-sm ${vidLoop ? 'btn-inverted' : ''}`}
+                  onClick={() => setVidLoop((v) => !v)}
+                >
+                  <Repeat size={12} />
+                  {vidLoop ? 'Loop On' : 'Play Once'}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleVidFullscreen}
+                  aria-label="Fullscreen video"
+                >
+                  <Maximize2 size={12} />
+                  Fullscreen
+                </button>
+
+                <span className="badge coral">
+                  <Film size={11} />
+                  STUDIO MP4
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        </>
+      ) : (
+        /* TAB 2: INTERACTIVE 60FPS VECTOR MOTION STUDIO */
+        <>
+          <div
+            className="motion-viewport"
+            onClick={() => {
+              if (recording) return;
+              setPlaying((p) => !p);
+            }}
+            title="Click viewport to Play / Pause"
+          >
+            <canvas
+              ref={canvasRef}
+              width={W}
+              height={H}
+              className="motion-canvas"
+              aria-label="NEBTRA interactive 60fps vector logo motion graphic"
+            />
+
+            {recording && (
+              <div className="motion-rec-badge mono tabular">
+                <span className="pulse-dot coral" />
+                EXPORTING 1920×1080 WEBM · {recordProgress}%
+              </div>
+            )}
+          </div>
+
+          <div className="motion-transport">
+            <div className="motion-scrubber-row">
+              <input
+                type="range"
+                min={0}
+                max={DURATION}
+                step={0.01}
+                value={displayTime}
+                disabled={recording}
+                aria-label="Vector motion reel timeline scrubber"
+                className="nebtra-range"
+                onChange={(e) => handleScrub(Number(e.target.value))}
+              />
+              <div className="motion-chapters">
+                {chapterMarkers.map((c) => (
+                  <button
+                    key={c.label}
+                    type="button"
+                    className={`chapter-chip ${
+                      displayTime >= c.t && displayTime < c.t + 0.9 ? 'active' : ''
+                    }`}
+                    onClick={() => handleScrub(c.t)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="motion-controls-row">
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-inverted"
+                  disabled={recording}
+                  onClick={() => {
+                    if (!playing && timeRef.current >= HOLD_STOP_TIME - 0.05) {
+                      timeRef.current = 0;
+                    }
+                    setPlaying((p) => !p);
+                  }}
+                >
+                  {playing ? <Pause size={13} /> : <Play size={13} />}
+                  {playing ? 'Pause' : 'Play'}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={recording}
+                  onClick={handleReplay}
+                >
+                  <RotateCcw size={13} />
+                  Replay
+                </button>
+
+                <span className="mono tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)', paddingInline: 6 }}>
+                  {displayTime.toFixed(2)}s / {DURATION.toFixed(2)}s
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'inline-flex', gap: 4 }} role="group" aria-label="Playback speed">
+                  {([0.5, 1, 1.5] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`btn btn-sm ${speed === s ? 'btn-primary' : ''}`}
+                      style={{ minWidth: 44 }}
+                      onClick={() => setSpeed(s)}
+                    >
+                      {s}×
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className={`btn btn-sm ${showHud ? 'btn-inverted' : ''}`}
+                  onClick={() => setShowHud((v) => !v)}
+                >
+                  <Grid size={12} />
+                  {showHud ? 'Director HUD' : 'Clean Cut'}
+                </button>
+
+                <button
+                  type="button"
+                  className={`btn btn-sm ${loop ? 'btn-inverted' : ''}`}
+                  onClick={() => setLoop((v) => !v)}
+                >
+                  <Repeat size={12} />
+                  {loop ? 'Loop On' : 'End Card'}
+                </button>
+
+                <span className="badge coral">
+                  <Film size={11} />
+                  60 FPS
+                </span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
