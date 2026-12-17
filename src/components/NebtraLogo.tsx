@@ -259,6 +259,10 @@ export const NebtraLockup: React.FC<NebtraLockupProps> = ({
   const tagGap = Math.round(20 * scale);
   const wordTopOffset = showTagline ? Math.round(6 * scale) : 0;
 
+  const baseUrl = import.meta.env.BASE_URL;
+  const wordmarkUrl = `url(${baseUrl}assets/nebtra-wordmark-mask.png)`;
+  const taglineUrl = `url(${baseUrl}assets/nebtra-tagline-mask.png)`;
+
   return (
     <div
       className={`nebtra-lockup ${className ?? ''}`}
@@ -290,8 +294,8 @@ export const NebtraLockup: React.FC<NebtraLockupProps> = ({
             maxWidth: '58vw',
             height: `${wordH}px`,
             backgroundColor: inkColor,
-            WebkitMaskImage: 'url(/assets/nebtra-wordmark-mask.png)',
-            maskImage: 'url(/assets/nebtra-wordmark-mask.png)',
+            WebkitMaskImage: wordmarkUrl,
+            maskImage: wordmarkUrl,
           }}
         />
         {showTagline && (
@@ -304,8 +308,8 @@ export const NebtraLockup: React.FC<NebtraLockupProps> = ({
               marginTop: `${tagGap}px`,
               backgroundColor: inkColor,
               opacity: 0.9,
-              WebkitMaskImage: 'url(/assets/nebtra-tagline-mask.png)',
-              maskImage: 'url(/assets/nebtra-tagline-mask.png)',
+              WebkitMaskImage: taglineUrl,
+              maskImage: taglineUrl,
             }}
           />
         )}
