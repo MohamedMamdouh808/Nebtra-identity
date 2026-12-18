@@ -50,7 +50,7 @@ export function App() {
   const [bgColor, setBgColor] = useState('#F4F3EF');
 
   // Typography Playground state
-  const [playFont, setPlayFont] = useState<'sans' | 'mono'>('sans');
+  const [playFont, setPlayFont] = useState<'display' | 'sans' | 'mono'>('display');
   const [playSize, setPlaySize] = useState(34);
   const [playWeight, setPlayWeight] = useState(700);
   const [playTrack, setPlayTrack] = useState(-0.02);
@@ -833,25 +833,67 @@ export function App() {
             <div className="section-header">
               <div>
                 <div className="section-kicker">04 / TYPOGRAPHY SYSTEM</div>
-                <h2 className="section-title">Swiss Neo-Grotesque &amp; JetBrains Mono</h2>
+                <h2 className="section-title">Space Grotesk, Hanken Grotesk &amp; JetBrains Mono</h2>
               </div>
               <div className="section-meta">
-                Intentional dual-voice pairing: high-impact neo-grotesque display headers paired
-                with tabular monospace telemetry for code, metrics, and brand coordinates.
+                Intentional 3-tier pairing: Space Grotesk for angular tech display headers echoing
+                the 41° logo cuts, Hanken Grotesk for Swiss UI copy, and JetBrains Mono for tabular telemetry.
               </div>
             </div>
 
             <div className="type-specimen-grid">
-              {/* Primary Display & UI Sans */}
-              <div className="frame-card">
-                <div className="control-label">
-                  <span>PRIMARY UI &amp; DISPLAY // SWISS NEO-GROTESQUE</span>
-                  <span style={{ color: 'var(--accent-signal-ink)' }}>HANKEN GROTESK</span>
+              {/* Geometric Tech Display — Space Grotesk */}
+              <div className="frame-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="control-label">
+                    <span>DISPLAY // GEOMETRIC TECH</span>
+                    <span style={{ color: 'var(--accent-signal-ink)' }}>SPACE GROTESK</span>
+                  </div>
+                  <div className="big-aa" style={{ fontFamily: 'var(--font-display)' }}>
+                    Aa Bb Cc
+                  </div>
+                  <div className="glyph-run" style={{ fontFamily: 'var(--font-display)' }}>
+                    <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+                    <div>abcdefghijklmnopqrstuvwxyz • 0123456789</div>
+                  </div>
                 </div>
-                <div className="big-aa">Aa Bb Cc</div>
-                <div className="glyph-run">
-                  <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
-                  <div>abcdefghijklmnopqrstuvwxyz • 0123456789</div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    marginTop: 18,
+                    paddingTop: 16,
+                    borderTop: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  {[
+                    { w: 400, label: '400 Regular' },
+                    { w: 500, label: '500 Medium' },
+                    { w: 600, label: '600 SemiBold' },
+                    { w: 700, label: '700 Bold' },
+                  ].map((wt) => (
+                    <span key={wt.w} className="badge" style={{ fontFamily: 'var(--font-display)', fontWeight: wt.w }}>
+                      {wt.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Primary UI & Body — Hanken Grotesk */}
+              <div className="frame-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="control-label">
+                    <span>UI &amp; BODY // SWISS NEO-GROTESQUE</span>
+                    <span style={{ color: 'var(--accent-signal-ink)' }}>HANKEN GROTESK</span>
+                  </div>
+                  <div className="big-aa" style={{ fontFamily: 'var(--font-sans)', fontWeight: 800 }}>
+                    Aa Bb Cc
+                  </div>
+                  <div className="glyph-run">
+                    <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+                    <div>abcdefghijklmnopqrstuvwxyz • 0123456789</div>
+                  </div>
                 </div>
                 <div
                   style={{
@@ -884,10 +926,10 @@ export function App() {
                     <span>CODE &amp; TELEMETRY // MONOSPACE</span>
                     <span style={{ color: 'var(--accent-signal-ink)' }}>JETBRAINS MONO</span>
                   </div>
-                  <div className="big-aa mono" style={{ fontSize: 'clamp(44px, 5vw, 68px)' }}>
+                  <div className="big-aa mono">
                     01 / 05
                   </div>
-                  <div className="mono tabular" style={{ fontSize: 14, color: 'var(--ink-secondary)', lineHeight: 1.8 }}>
+                  <div className="mono tabular" style={{ fontSize: 13.5, color: 'var(--ink-secondary)', lineHeight: 1.8 }}>
                     <div>[NEBTRA_SYS_v2.0] • 0123456789</div>
                     <div style={{ color: 'var(--ink-muted)' }}>
                       const venture = await nebtra.deploy(&#123; model: &apos;shared-rev&apos; &#125;);
@@ -901,11 +943,11 @@ export function App() {
                     padding: '10px 12px',
                     background: 'var(--bg-canvas)',
                     border: '1px solid var(--border-hairline)',
-                    fontSize: 11.5,
+                    fontSize: 11,
                     color: 'var(--ink-muted)',
                   }}
                 >
-                  font-variant-numeric: tabular-nums; // Strict alignment on live telemetry counters
+                  font-variant-numeric: tabular-nums; // Aligned live telemetry
                 </div>
               </div>
             </div>
@@ -913,18 +955,36 @@ export function App() {
             {/* Interactive Type Playground */}
             <div className="type-playground">
               <div className="playground-bar">
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${playFont === 'display' ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      setPlayFont('display');
+                      if (playWeight > 700) setPlayWeight(700);
+                      pushLog('FONT', 'Playground font → Space Grotesk');
+                    }}
+                  >
+                    Space Grotesk
+                  </button>
                   <button
                     type="button"
                     className={`btn btn-sm ${playFont === 'sans' ? 'btn-inverted' : ''}`}
-                    onClick={() => setPlayFont('sans')}
+                    onClick={() => {
+                      setPlayFont('sans');
+                      pushLog('FONT', 'Playground font → Hanken Grotesk');
+                    }}
                   >
                     Hanken Grotesk
                   </button>
                   <button
                     type="button"
                     className={`btn btn-sm ${playFont === 'mono' ? 'btn-inverted' : ''}`}
-                    onClick={() => setPlayFont('mono')}
+                    onClick={() => {
+                      setPlayFont('mono');
+                      if (playWeight > 700) setPlayWeight(700);
+                      pushLog('FONT', 'Playground font → JetBrains Mono');
+                    }}
                   >
                     JetBrains Mono
                   </button>
@@ -948,7 +1008,7 @@ export function App() {
                   <input
                     type="range"
                     min={400}
-                    max={800}
+                    max={playFont === 'sans' ? 800 : 700}
                     step={100}
                     value={playWeight}
                     className="nebtra-range"
@@ -979,7 +1039,12 @@ export function App() {
                 aria-label="Live typography specimen tester"
                 className="playground-input"
                 style={{
-                  fontFamily: playFont === 'mono' ? 'var(--font-mono)' : 'var(--font-sans)',
+                  fontFamily:
+                    playFont === 'display'
+                      ? 'var(--font-display)'
+                      : playFont === 'mono'
+                        ? 'var(--font-mono)'
+                        : 'var(--font-sans)',
                   fontSize: `${playSize}px`,
                   fontWeight: playWeight,
                   letterSpacing: `${playTrack}em`,
@@ -993,14 +1058,7 @@ export function App() {
               {TYPE_SCALE.map((row) => (
                 <div
                   key={row.token}
-                  className="frame-card"
-                  style={{
-                    padding: '16px 20px',
-                    display: 'grid',
-                    gridTemplateColumns: '150px 170px 1fr',
-                    gap: 16,
-                    alignItems: 'center',
-                  }}
+                  className="frame-card type-scale-row"
                 >
                   <div>
                     <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-signal-ink)' }}>
@@ -1019,7 +1077,13 @@ export function App() {
                   <div
                     className={row.font === 'JetBrains Mono' ? 'mono tabular' : ''}
                     style={{
-                      fontWeight: row.token.includes('H1') || row.token.includes('H2') ? 800 : 500,
+                      fontFamily:
+                        row.font === 'Space Grotesk'
+                          ? 'var(--font-display)'
+                          : row.font === 'JetBrains Mono'
+                            ? 'var(--font-mono)'
+                            : 'var(--font-sans)',
+                      fontWeight: row.token.includes('H1') || row.token.includes('H2') ? 700 : 500,
                       fontSize: row.token.includes('H1') ? 22 : row.token.includes('H2') ? 17 : 14,
                       letterSpacing: row.token.includes('H1') ? '-0.03em' : '0',
                     }}

@@ -42,8 +42,9 @@
   - `--accent-signal`: `#FF4D2A` (Signal Coral)
 
 ## 3. Typography System
-- **Primary Display & UI Sans (Swiss Neo-Grotesque):** `Hanken Grotesk` (`400`, `500`, `600`, `700`, `800`) — tight display tracking (`-0.03em`), crisp uppercase micro-headers (`+0.08em`), authentic double-story neo-grotesque letterforms.
-- **Code & OS Telemetry Mono:** `JetBrains Mono` (`400`, `500`, `600`, `700`) — `[NEBTRA_SYS_v2.0] • 0123456789`, always paired with `font-variant-numeric: tabular-nums` for metrics, timestamps, and coordinates.
+- **Geometric Tech Display (`--font-display`):** `Space Grotesk` (`400`, `500`, `600`, `700`) — angular ink-trap terminals echoing the `41°/90°` cuts of the NEBTRA mark; used for flagship hero titles, monograph section headings, and manifesto banners (`-0.03em` to `-0.04em` tracking).
+- **Primary UI & Body Sans (`--font-sans`):** `Hanken Grotesk` (`400`, `500`, `600`, `700`, `800`) — crisp Swiss Neo-Grotesque readability for body copy, UI specs, and cards.
+- **Code & OS Telemetry Mono (`--font-mono`):** `JetBrains Mono` (`400`, `500`, `600`, `700`) — `[NEBTRA_SYS_v2.0] • 0123456789`, always paired with `font-variant-numeric: tabular-nums` for metrics, timestamps, and coordinates.
 
 ## 4. Exact Logo Geometry (`nebtra-logo.psd`)
 Normalized to `viewBox="0 0 185 180"` (180° rotational symmetry around `(92.5, 90)`):

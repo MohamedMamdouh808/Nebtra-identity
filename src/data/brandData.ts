@@ -148,17 +148,17 @@ export const BRAND_PILLARS = [
 export const TYPE_SCALE = [
   {
     token: 'Display H1',
-    font: 'Hanken Grotesk',
-    weight: '800 ExtraBold',
+    font: 'Space Grotesk',
+    weight: '700 Bold',
     size: '48px – 68px',
     tracking: '-0.04em',
-    usage: 'Case study headers & flagship titles',
+    usage: 'Hero flagships & geometric tech titles',
     sample: 'NEBTRA IDENTITY SYSTEM',
   },
   {
     token: 'Section H2',
-    font: 'Hanken Grotesk',
-    weight: '800 ExtraBold',
+    font: 'Space Grotesk',
+    weight: '700 Bold',
     size: '28px – 34px',
     tracking: '-0.03em',
     usage: 'Monograph numbered section titles',
@@ -170,7 +170,7 @@ export const TYPE_SCALE = [
     weight: '400 / 500',
     size: '15px – 16px',
     tracking: '0em',
-    usage: 'Brand narratives, technical specs, copy',
+    usage: 'Brand narratives, technical specs, UI copy',
     sample: 'Transforming business ideas into custom web applications & AI tools.',
   },
   {

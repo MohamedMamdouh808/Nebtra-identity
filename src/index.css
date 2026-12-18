@@ -18,6 +18,7 @@
   --status-err: #dc2626;
 
   /* Typography */
+  --font-display: 'Space Grotesk', 'Hanken Grotesk', 'Helvetica Neue', sans-serif;
   --font-sans: 'Hanken Grotesk', 'Helvetica Neue', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -324,8 +325,9 @@ button {
 
 .section-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(24px, 3vw, 34px);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.1;
   text-transform: uppercase;
@@ -370,8 +372,9 @@ button {
 
 .hero-h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(36px, 5.4vw, 68px);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 0.98;
   text-transform: uppercase;
@@ -627,8 +630,9 @@ button {
 
 .manifesto-headline {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(20px, 2.5vw, 28px);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   text-transform: uppercase;
 }
@@ -955,15 +959,15 @@ button {
 /* Typography Section */
 .type-specimen-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
 .big-aa {
-  font-size: clamp(64px, 7vw, 96px);
-  font-weight: 800;
+  font-size: clamp(48px, 4.6vw, 72px);
+  font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 0.95;
+  line-height: 0.98;
   margin: 12px 0 18px;
 }
 
@@ -1008,6 +1012,14 @@ button {
   color: var(--ink-primary);
   outline: none;
   resize: none;
+}
+
+.type-scale-row {
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: 150px 170px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
 }
 
 /* Brand Patterns & Photorealistic Applications */
@@ -1616,8 +1628,12 @@ input[type='range'].nebtra-range::-webkit-slider-thumb {
   .dual-split-grid,
   .frame-grid-2,
   .frame-grid-3,
-  .frame-grid-4 {
+  .frame-grid-4,
+  .type-scale-row {
     grid-template-columns: 1fr;
+  }
+  .type-scale-row {
+    gap: 8px;
   }
   .frame-grid-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
