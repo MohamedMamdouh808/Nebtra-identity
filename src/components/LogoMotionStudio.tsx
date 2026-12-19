@@ -15,8 +15,20 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import { PSD_ICON_LAYERS } from '../data/brandData';
+import {
+  createTintedCanvas,
+  extractWordmarkSlices,
+  PRO_CHAPTERS,
+  PRO_DURATION,
+  PRO_EXPORT_DURATION,
+  PRO_HOLD_STOP,
+  renderCodeMorphProFrame,
+  type ProWordmarkAssets,
+} from './codeMorphPro';
+import { MotionSoundController } from './motionAudio';
 
 interface LogoMotionStudioProps {
   siteTheme: 'light' | 'dark';
@@ -24,7 +36,7 @@ interface LogoMotionStudioProps {
   onShowToast: (msg: string) => void;
 }
 
-type StudioTab = 'codeMorph' | 'official' | 'vector';
+type StudioTab = 'codeMorph' | 'official' | 'vector' | 'codeMorphPro';
 
 const W = 1920;
 const H = 1080;
@@ -195,10 +207,23 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   const [displayTime, setDisplayTime] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
+  const [proMuted, setProMuted] = useState(false);
+  const [soundEngine] = useState(() => new MotionSoundController());
 
-  const isCanvasTab = activeTab === 'codeMorph' || activeTab === 'vector';
-  const activeDuration = activeTab === 'codeMorph' ? MORPH_DURATION : VECTOR_DURATION;
-  const activeHoldStop = activeTab === 'codeMorph' ? MORPH_HOLD_STOP : VECTOR_HOLD_STOP;
+  const isCanvasTab =
+    activeTab === 'codeMorph' || activeTab === 'vector' || activeTab === 'codeMorphPro';
+  const activeDuration =
+    activeTab === 'codeMorphPro'
+      ? PRO_DURATION
+      : activeTab === 'codeMorph'
+        ? MORPH_DURATION
+        : VECTOR_DURATION;
+  const activeHoldStop =
+    activeTab === 'codeMorphPro'
+      ? PRO_HOLD_STOP
+      : activeTab === 'codeMorph'
+        ? MORPH_HOLD_STOP
+        : VECTOR_HOLD_STOP;
 
   const masksRef = useRef<{
     wordDark?: HTMLCanvasElement;
@@ -208,19 +233,27 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     ready: boolean;
   }>({ ready: false });
 
+  const proAssetsRef = useRef<ProWordmarkAssets>({
+    slices: [],
+    width: 0,
+    height: 0,
+    ready: false,
+  });
+
   useEffect(() => {
     if (!themeLockedByUser) {
       setReelTheme(siteTheme);
     }
   }, [siteTheme, themeLockedByUser]);
 
-  // Reset timeline cleanly when switching between the two canvas motion reels
+  // Reset timeline cleanly when switching between canvas motion reels
   useEffect(() => {
     if (isCanvasTab) {
       timeRef.current = 0;
       setDisplayTime(0);
+      soundEngine.resetCycle(0);
     }
-  }, [activeTab, isCanvasTab]);
+  }, [activeTab, isCanvasTab, soundEngine]);
 
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
@@ -231,11 +264,25 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     const onDone = () => {
       loaded += 1;
       if (loaded === 2) {
+        const wordDark = createTintedBitmap(wordImg, '#F4F3EF');
+        const wordLight = createTintedBitmap(wordImg, '#111214');
+        const wordCoral = createTintedCanvas(wordImg, '#FF4D2A');
+
         masksRef.current = {
-          wordDark: createTintedBitmap(wordImg, '#F4F3EF'),
-          wordLight: createTintedBitmap(wordImg, '#111214'),
+          wordDark,
+          wordLight,
           tagDark: createTintedBitmap(tagImg, '#F4F3EF'),
           tagLight: createTintedBitmap(tagImg, '#111214'),
+          ready: true,
+        };
+
+        proAssetsRef.current = {
+          wordDark,
+          wordLight,
+          wordCoral,
+          slices: extractWordmarkSlices(wordDark),
+          width: wordDark.width,
+          height: wordDark.height,
           ready: true,
         };
       }
@@ -913,13 +960,24 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
 
   const renderActiveCanvasFrame = useCallback(
     (t: number) => {
-      if (activeTab === 'codeMorph') {
+      if (activeTab === 'codeMorphPro') {
+        const ctx = canvasRef.current?.getContext('2d');
+        if (ctx) {
+          renderCodeMorphProFrame(ctx, {
+            t,
+            isDark: reelTheme === 'dark',
+            showHud,
+            loop,
+            assets: proAssetsRef.current,
+          });
+        }
+      } else if (activeTab === 'codeMorph') {
         renderCodeMorphFrame(t);
       } else {
         renderVectorAssemblyFrame(t);
       }
     },
-    [activeTab, renderCodeMorphFrame, renderVectorAssemblyFrame]
+    [activeTab, reelTheme, showHud, loop, renderCodeMorphFrame, renderVectorAssemblyFrame]
   );
 
   useEffect(() => {
@@ -931,7 +989,8 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       lastFrameRef.current = now;
 
       if (playing && !recording) {
-        let next = timeRef.current + dt * speed;
+        const prev = timeRef.current;
+        let next = prev + dt * speed;
         if (loop) {
           if (next >= activeDuration) next = next % activeDuration;
         } else if (next >= activeHoldStop) {
@@ -940,6 +999,9 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         }
         timeRef.current = next;
         setDisplayTime(next);
+        if (activeTab === 'codeMorphPro') {
+          soundEngine.syncTime(prev, next, proMuted);
+        }
       }
 
       renderActiveCanvasFrame(timeRef.current);
@@ -948,7 +1010,19 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
 
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [isCanvasTab, playing, speed, loop, recording, activeDuration, activeHoldStop, renderActiveCanvasFrame]);
+  }, [
+    isCanvasTab,
+    activeTab,
+    playing,
+    speed,
+    loop,
+    proMuted,
+    soundEngine,
+    recording,
+    activeDuration,
+    activeHoldStop,
+    renderActiveCanvasFrame,
+  ]);
 
   const handleExportVideo = async () => {
     const canvas = canvasRef.current;
@@ -959,24 +1033,48 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       return;
     }
 
-    const mimeCandidates = [
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm',
-    ];
+    const mimeCandidates =
+      activeTab === 'codeMorphPro' && !proMuted
+        ? [
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm;codecs=vp9',
+            'video/webm',
+          ]
+        : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 
-    const prefix = activeTab === 'codeMorph' ? 'nebtra-code-to-logo' : 'nebtra-logo-motion';
+    const prefix =
+      activeTab === 'codeMorphPro'
+        ? 'nebtra-code-to-logo-pro'
+        : activeTab === 'codeMorph'
+          ? 'nebtra-code-to-logo'
+          : 'nebtra-logo-motion';
     setRecording(true);
     setPlaying(false);
     setRecordProgress(0);
     onPushLog('MOTION', `Recording 1920×1080 60fps ${prefix} (${reelTheme.toUpperCase()})...`);
 
-    const stream = canvas.captureStream(60);
+    const videoStream = canvas.captureStream(60);
+    let audioCleanup = () => {};
+    let combinedStream: MediaStream = videoStream;
+
+    if (activeTab === 'codeMorphPro' && !proMuted) {
+      soundEngine.unlock();
+      const audioExport = soundEngine.createExportAudioTrack();
+      if (audioExport.stream) {
+        audioCleanup = audioExport.cleanup;
+        combinedStream = new MediaStream([
+          ...videoStream.getVideoTracks(),
+          ...audioExport.stream.getAudioTracks(),
+        ]);
+      }
+    }
+
     const chunks: BlobPart[] = [];
-    const recorder = new MediaRecorder(stream, {
+    const recorder = new MediaRecorder(combinedStream, {
       ...(mimeType ? { mimeType } : {}),
-      videoBitsPerSecond: 8_000_000,
+      videoBitsPerSecond: activeTab === 'codeMorphPro' ? 12_000_000 : 8_000_000,
     });
 
     recorder.ondataavailable = (ev) => {
@@ -984,6 +1082,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     };
 
     recorder.onstop = () => {
+      audioCleanup();
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -995,11 +1094,17 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       setRecording(false);
       setRecordProgress(0);
       setPlaying(true);
+      soundEngine.resetCycle(0);
       onShowToast(`Exported ${filename}`);
       onPushLog('EXPORT', `Saved 1080p motion graphic video (${filename})`);
     };
 
-    const exportDuration = activeTab === 'codeMorph' ? 5.15 : 4.6;
+    const exportDuration =
+      activeTab === 'codeMorphPro'
+        ? PRO_EXPORT_DURATION
+        : activeTab === 'codeMorph'
+          ? 5.15
+          : 4.6;
     const startTs = performance.now();
     recorder.start();
 
@@ -1022,37 +1127,45 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   };
 
   const handleReplay = () => {
+    soundEngine.unlock();
     timeRef.current = 0;
     setDisplayTime(0);
+    soundEngine.resetCycle(0);
     setPlaying(true);
-    onPushLog(
-      'MOTION',
-      `Replayed ${activeTab === 'codeMorph' ? '< > Code-to-Logo Morph' : '4-Layer Vector Assembly'} (${reelTheme.toUpperCase()} cut)`
-    );
+    const label =
+      activeTab === 'codeMorphPro'
+        ? 'Code-to-Logo Pro (Studio Cut + Sync Audio)'
+        : activeTab === 'codeMorph'
+          ? '< > Code-to-Logo Morph'
+          : '4-Layer Vector Assembly';
+    onPushLog('MOTION', `Replayed ${label} (${reelTheme.toUpperCase()} cut)`);
   };
 
   const handleScrub = (val: number) => {
     timeRef.current = val;
     setDisplayTime(val);
+    soundEngine.resetCycle(val);
     renderActiveCanvasFrame(val);
   };
 
   const chapterMarkers =
-    activeTab === 'codeMorph'
-      ? [
-          { t: 0.72, label: '01 < / >' },
-          { t: 1.78, label: '02 Rotate 90°' },
-          { t: 2.55, label: '03 Coral Lock' },
-          { t: 3.45, label: '04 Wordmark' },
-          { t: 4.55, label: '05 Hold' },
-        ]
-      : [
-          { t: 0.0, label: '01 Grid' },
-          { t: 0.45, label: '02 Assemble' },
-          { t: 1.85, label: '03 Wordmark' },
-          { t: 2.9, label: '04 Sweep' },
-          { t: 3.8, label: '05 Hold' },
-        ];
+    activeTab === 'codeMorphPro'
+      ? PRO_CHAPTERS
+      : activeTab === 'codeMorph'
+        ? [
+            { t: 0.72, label: '01 < / >' },
+            { t: 1.78, label: '02 Rotate 90°' },
+            { t: 2.55, label: '03 Coral Lock' },
+            { t: 3.45, label: '04 Wordmark' },
+            { t: 4.55, label: '05 Hold' },
+          ]
+        : [
+            { t: 0.0, label: '01 Grid' },
+            { t: 0.45, label: '02 Assemble' },
+            { t: 1.85, label: '03 Wordmark' },
+            { t: 2.9, label: '04 Sweep' },
+            { t: 3.8, label: '05 Hold' },
+          ];
 
   return (
     <div className="motion-studio-shell">
@@ -1100,6 +1213,24 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
             >
               <Sparkles size={12} />
               03 / Kinetic 4-Layer
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'codeMorphPro'}
+              className={`theme-btn ${activeTab === 'codeMorphPro' ? 'active' : ''}`}
+              onClick={() => {
+                soundEngine.unlock();
+                setActiveTab('codeMorphPro');
+                setPlaying(true);
+                onPushLog(
+                  'MOTION',
+                  'Loaded NEBTRA Code-to-Logo Pro Studio Cut (60fps · Sync Audio)'
+                );
+              }}
+            >
+              <Zap size={12} />
+              04 / Code-to-Logo Pro
             </button>
           </div>
         </div>
@@ -1282,6 +1413,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
             className="motion-viewport"
             onClick={() => {
               if (recording) return;
+              soundEngine.unlock();
               setPlaying((p) => !p);
             }}
             title="Click viewport to Play / Pause"
@@ -1292,9 +1424,11 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
               height={H}
               className="motion-canvas"
               aria-label={
-                activeTab === 'codeMorph'
-                  ? 'NEBTRA code brackets to logo morph motion graphic'
-                  : 'NEBTRA kinetic 4-layer logo assembly motion graphic'
+                activeTab === 'codeMorphPro'
+                  ? 'NEBTRA Code-to-Logo Pro broadcast studio cut motion graphic'
+                  : activeTab === 'codeMorph'
+                    ? 'NEBTRA code brackets to logo morph motion graphic'
+                    : 'NEBTRA kinetic 4-layer logo assembly motion graphic'
               }
             />
 
@@ -1366,6 +1500,22 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                   <RotateCcw size={13} />
                   Replay
                 </button>
+
+                {activeTab === 'codeMorphPro' && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${!proMuted ? 'btn-inverted' : ''}`}
+                    disabled={recording}
+                    onClick={() => {
+                      soundEngine.unlock();
+                      setProMuted((m) => !m);
+                    }}
+                    aria-label={proMuted ? 'Enable studio sound' : 'Mute studio sound'}
+                  >
+                    {proMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    {proMuted ? 'Muted' : 'Sound On'}
+                  </button>
+                )}
 
                 <span className="mono tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)', paddingInline: 6 }}>
                   {displayTime.toFixed(2)}s / {activeDuration.toFixed(2)}s
