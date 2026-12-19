@@ -355,6 +355,91 @@ export function App() {
                   </div>
                 </div>
               </div>
+
+              {/* STANDALONE ICON MARK ONLY — LIGHT & DARK */}
+              <div className="dual-split-grid">
+                {/* ICON ONLY IN LIGHT THEME */}
+                <div className="logo-panel light-panel icon-only-panel">
+                  <div className="panel-header-tag">
+                    <span>03 / ICON MARK ONLY — LIGHT THEME</span>
+                    <span>185×180u</span>
+                  </div>
+
+                  <div className="icon-scale-row">
+                    <div className="icon-scale-item">
+                      <NebtraMark size={92} inkColor="#111214" accentColor="#FF4D2A" />
+                      <span className="icon-scale-caption">PRIMARY MARK</span>
+                    </div>
+                    <div className="icon-scale-item">
+                      <span className="icon-scale-box" style={{ width: 64, height: 64, backgroundColor: '#FFFFFF' }}>
+                        <NebtraMark size={38} inkColor="#111214" accentColor="#FF4D2A" />
+                      </span>
+                      <span className="icon-scale-caption">APP ICON</span>
+                    </div>
+                    <div className="icon-scale-item">
+                      <span className="icon-scale-box" style={{ width: 40, height: 40, backgroundColor: '#FFFFFF' }}>
+                        <NebtraMark size={22} inkColor="#111214" accentColor="#FF4D2A" />
+                      </span>
+                      <span className="icon-scale-caption">FAVICON</span>
+                    </div>
+                  </div>
+
+                  <div className="panel-footer-spec">
+                    <span>STANDALONE ICON · NO WORDMARK · 4 PSD POLYGONS</span>
+                    <button
+                      type="button"
+                      className="swatch-copy-btn"
+                      onClick={() =>
+                        handleDownloadSvg('nebtra-icon-light-transparent.svg', '#111214', '#FF4D2A', 'primary')
+                      }
+                    >
+                      <Download size={10} />
+                      SVG
+                    </button>
+                  </div>
+                </div>
+
+                {/* ICON ONLY IN DARK THEME */}
+                <div className="logo-panel dark-panel icon-only-panel">
+                  <div className="panel-header-tag">
+                    <span>04 / ICON MARK ONLY — DARK THEME</span>
+                    <span>185×180u</span>
+                  </div>
+
+                  <div className="icon-scale-row">
+                    <div className="icon-scale-item">
+                      <NebtraMark size={92} inkColor="#F4F3EF" accentColor="#FF4D2A" />
+                      <span className="icon-scale-caption">PRIMARY MARK</span>
+                    </div>
+                    <div className="icon-scale-item">
+                      <span className="icon-scale-box" style={{ width: 64, height: 64, backgroundColor: '#1E2024' }}>
+                        <NebtraMark size={38} inkColor="#F4F3EF" accentColor="#FF4D2A" />
+                      </span>
+                      <span className="icon-scale-caption">APP ICON</span>
+                    </div>
+                    <div className="icon-scale-item">
+                      <span className="icon-scale-box" style={{ width: 40, height: 40, backgroundColor: '#1E2024' }}>
+                        <NebtraMark size={22} inkColor="#F4F3EF" accentColor="#FF4D2A" />
+                      </span>
+                      <span className="icon-scale-caption">FAVICON</span>
+                    </div>
+                  </div>
+
+                  <div className="panel-footer-spec">
+                    <span>STANDALONE ICON · NO WORDMARK · 4 PSD POLYGONS</span>
+                    <button
+                      type="button"
+                      className="swatch-copy-btn"
+                      onClick={() =>
+                        handleDownloadSvg('nebtra-icon-dark-transparent.svg', '#F4F3EF', '#FF4D2A', 'primary')
+                      }
+                    >
+                      <Download size={10} />
+                      SVG
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

@@ -439,6 +439,46 @@ button {
   grid-template-columns: 1fr 1fr;
 }
 
+.dual-split-grid + .dual-split-grid {
+  border-top: 1px solid var(--border-strong);
+}
+
+.icon-only-panel {
+  min-height: 220px;
+}
+
+.icon-scale-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(20px, 3.2vw, 44px);
+  padding-block: 22px;
+}
+
+.icon-scale-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-scale-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.icon-scale-caption {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+
 .logo-panel {
   position: relative;
   display: flex;
