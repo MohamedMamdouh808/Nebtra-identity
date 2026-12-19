@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Clapperboard,
+  Code2,
   Download,
   Film,
   Grid,
@@ -23,12 +24,17 @@ interface LogoMotionStudioProps {
   onShowToast: (msg: string) => void;
 }
 
-type StudioTab = 'official' | 'vector';
+type StudioTab = 'codeMorph' | 'official' | 'vector';
 
 const W = 1920;
 const H = 1080;
-const DURATION = 5.2; // seconds
-const HOLD_STOP_TIME = 4.35;
+
+// Durations per vector engine mode
+const VECTOR_DURATION = 5.2;
+const VECTOR_HOLD_STOP = 4.35;
+
+const MORPH_DURATION = 5.8;
+const MORPH_HOLD_STOP = 4.95;
 
 // Calibrated motion easing functions
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -36,12 +42,15 @@ const easeOutExpo = (x: number) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
 const easeOutQuart = (x: number) => 1 - Math.pow(1 - x, 4);
 const easeInOutQuart = (x: number) =>
   x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2;
+const easeInOutQuint = (x: number) =>
+  x < 0.5 ? 16 * x * x * x * x * x : 1 - Math.pow(-2 * x + 2, 5) / 2;
 const easeOutBack = (x: number) => {
   const c1 = 1.35;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 };
 const seg = (t: number, start: number, end: number) => clamp01((t - start) / (end - start));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const PARSED_POLYS = PSD_ICON_LAYERS.map((layer) => ({
   ...layer,
@@ -50,6 +59,15 @@ const PARSED_POLYS = PSD_ICON_LAYERS.map((layer) => ({
     return [x, y] as const;
   }),
 }));
+
+const POLY_BY_ID = Object.fromEntries(PARSED_POLYS.map((p) => [p.id, p])) as Record<
+  (typeof PARSED_POLYS)[number]['id'],
+  (typeof PARSED_POLYS)[number]
+>;
+
+// Geometric centroids of the two black chevron layers in normalized 185x180 space
+const BLACK_TOP_PIVOT = { x: 63.5, y: 55.5 };
+const BLACK_BOTTOM_PIVOT = { x: 121.5, y: 124.5 };
 
 function createTintedBitmap(
   img: HTMLImageElement,
@@ -68,15 +86,34 @@ function createTintedBitmap(
   return off;
 }
 
+function drawPolygon(
+  ctx: CanvasRenderingContext2D,
+  pts: readonly (readonly [number, number])[],
+  scale: number,
+  fill: string
+) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => {
+    const sx = px * scale;
+    const sy = py * scale;
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  });
+  ctx.closePath();
+  ctx.fill();
+}
+
 export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   siteTheme,
   onPushLog,
   onShowToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<StudioTab>('official');
+  // Default to the new <> Code-to-Logo Morph reel so users see it immediately
+  const [activeTab, setActiveTab] = useState<StudioTab>('codeMorph');
 
   // ------------------------------------------------------------------
-  // TAB 1: Official Cinematic MP4 Video Player State
+  // OFFICIAL CINEMATIC MP4 VIDEO STATE
   // ------------------------------------------------------------------
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoSrc = `${import.meta.env.BASE_URL}assets/nebtra-official-motion-reel.mp4`;
@@ -139,7 +176,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   };
 
   // ------------------------------------------------------------------
-  // TAB 2: Interactive 60fps 1080p Vector Canvas Studio State
+  // SHARED 60FPS 1080P CANVAS STUDIO STATE (codeMorph & vector)
   // ------------------------------------------------------------------
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number>(0);
@@ -159,6 +196,10 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
 
+  const isCanvasTab = activeTab === 'codeMorph' || activeTab === 'vector';
+  const activeDuration = activeTab === 'codeMorph' ? MORPH_DURATION : VECTOR_DURATION;
+  const activeHoldStop = activeTab === 'codeMorph' ? MORPH_HOLD_STOP : VECTOR_HOLD_STOP;
+
   const masksRef = useRef<{
     wordDark?: HTMLCanvasElement;
     wordLight?: HTMLCanvasElement;
@@ -172,6 +213,14 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       setReelTheme(siteTheme);
     }
   }, [siteTheme, themeLockedByUser]);
+
+  // Reset timeline cleanly when switching between the two canvas motion reels
+  useEffect(() => {
+    if (isCanvasTab) {
+      timeRef.current = 0;
+      setDisplayTime(0);
+    }
+  }, [activeTab, isCanvasTab]);
 
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
@@ -200,7 +249,77 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     tagImg.src = `${base}assets/nebtra-tagline-mask.png`;
   }, []);
 
-  const renderFrame = useCallback(
+  // Helper: Draw Shared Director's Cut Telemetry HUD
+  const drawDirectorHud = (
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    duration: number,
+    reelLabel: string,
+    phaseLabel: string,
+    isDark: boolean
+  ) => {
+    const ink = isDark ? '#F4F3EF' : '#111214';
+    const inkRgb = isDark ? '244, 243, 239' : '17, 18, 20';
+    const muted = isDark ? '#A3A8B0' : '#555A64';
+    const coral = '#FF4D2A';
+    const pad = 56;
+    const brk = 26;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(${inkRgb}, 0.28)`;
+    ctx.lineWidth = 2;
+
+    const corners: [number, number, number, number][] = [
+      [pad, pad, 1, 1],
+      [W - pad, pad, -1, 1],
+      [pad, H - pad, 1, -1],
+      [W - pad, H - pad, -1, -1],
+    ];
+    ctx.beginPath();
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.moveTo(cx, cy + dy * brk);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * brk, cy);
+    }
+    ctx.stroke();
+
+    ctx.font = '600 16px "JetBrains Mono", monospace';
+    ctx.fillStyle = coral;
+    ctx.textAlign = 'left';
+    ctx.fillText(`● REC  [${reelLabel}]`, pad + 18, pad + 24);
+
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      `1920×1080  //  60 FPS  //  ${isDark ? 'OBSIDIAN CUT' : 'ALABASTER CUT'}`,
+      W - pad - 18,
+      pad + 24
+    );
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = muted;
+    ctx.fillText(phaseLabel, pad + 18, H - pad - 14);
+
+    const frames = Math.floor((t % 1) * 60);
+    const secs = Math.floor(t);
+    const totalSecs = Math.floor(duration);
+    const totalFrames = Math.floor((duration % 1) * 60);
+    const tc = `00:00:0${secs}:${String(frames).padStart(2, '0')} / 00:00:0${totalSecs}:${String(totalFrames).padStart(2, '0')}`;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ink;
+    ctx.fillText(tc, W - pad - 18, H - pad - 14);
+
+    ctx.fillStyle = `rgba(${inkRgb}, 0.1)`;
+    ctx.fillRect(pad, H - pad + 14, W - pad * 2, 3);
+    ctx.fillStyle = coral;
+    ctx.fillRect(pad, H - pad + 14, (W - pad * 2) * (t / duration), 3);
+    ctx.restore();
+  };
+
+  // ==================================================================
+  // RENDERER A: `< >` CODE BRACKETS → NEBTRA LOGO MORPH (5.80s · 60fps)
+  // ==================================================================
+  const renderCodeMorphFrame = useCallback(
     (t: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -218,17 +337,360 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      const gridAlpha = easeOutQuart(seg(t, 0.0, 0.7)) * (1 - easeInOutQuart(seg(t, 4.55, 5.15)));
+      const exitT = loop ? easeInOutQuart(seg(t, 5.2, 5.75)) : 0;
+
+      // Subtle architectural grid background
       if (showHud) {
-        ctx.strokeStyle = `rgba(${inkRgb}, ${0.055 * gridAlpha})`;
+        const gridAlpha = easeOutQuart(seg(t, 0.0, 0.55)) * (1 - exitT);
+        ctx.strokeStyle = `rgba(${inkRgb}, ${0.05 * gridAlpha})`;
         ctx.lineWidth = 1;
-        const step = 96;
         ctx.beginPath();
-        for (let gx = step; gx < W; gx += step) {
+        for (let gx = 96; gx < W; gx += 96) {
           ctx.moveTo(gx, 0);
           ctx.lineTo(gx, H);
         }
-        for (let gy = step; gy < H; gy += step) {
+        for (let gy = 96; gy < H; gy += 96) {
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+        }
+        ctx.stroke();
+      }
+
+      // ----------------------------------------------------------------
+      // Layout coordinates & smooth morph timeline
+      // ----------------------------------------------------------------
+      const introP = easeOutExpo(seg(t, 0.08, 0.72));
+      const morphP = easeInOutQuint(seg(t, 1.25, 2.35)); // -90deg < >  --->  0deg interlocking ^ v
+      const coralP = easeOutExpo(seg(t, 2.08, 2.82)); // Orange pillars slice in
+      const glideP = easeInOutQuart(seg(t, 2.78, 3.55)); // Slide left to lockup
+      const wordP = easeOutExpo(seg(t, 3.05, 3.82)); // NEBTRA wordmark wipe
+      const tagP = easeOutQuart(seg(t, 3.42, 4.08)); // Tagline rise
+
+      // Final lockup scale & position (exact 715x180 ratio)
+      const scale = lerp(1.75, 1.48, glideP);
+      const fullLockupW = 715 * scale;
+      const iconW = 185 * scale;
+      const iconH = 180 * scale;
+
+      const centerIconX = (W - iconW) / 2;
+      const finalIconX = (W - fullLockupW) / 2;
+      const iconX = lerp(centerIconX, finalIconX, glideP);
+      const iconY = (H - iconH) / 2 - 14;
+
+      ctx.save();
+      if (exitT > 0) {
+        ctx.globalAlpha = 1 - exitT;
+        ctx.translate(0, -24 * exitT);
+      }
+
+      // ----------------------------------------------------------------
+      // PHASE 1: Subtle code-tag prompt & Signal Coral `/` slash between < >
+      // ----------------------------------------------------------------
+      const slashIn = easeOutExpo(seg(t, 0.32, 0.85));
+      const slashOut = 1 - easeInOutQuart(seg(t, 1.38, 2.02));
+
+      // Subtle "<CODE />" hint above the brackets before morphing
+      if (t < 1.55) {
+        const hintAlpha =
+          easeOutQuart(seg(t, 0.25, 0.65)) * (1 - easeInOutQuart(seg(t, 1.05, 1.48)));
+        if (hintAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = hintAlpha;
+          ctx.fillStyle = muted;
+          ctx.font = '600 18px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('// INIT: CODE_BRACKETS  →  GEOMETRIC_MARK', W / 2, H / 2 - 205);
+          ctx.restore();
+        }
+      }
+
+      // Central Signal Coral `/` slash inside `< / >` that tilts & splits as brackets rotate
+      if (slashIn > 0 && slashOut > 0.01) {
+        const scx = W / 2;
+        const scy = H / 2 - 14;
+        const splitSep = easeInOutQuart(seg(t, 1.35, 2.05)) * 120;
+        const slashRot = lerp((22 * Math.PI) / 180, 0, easeInOutQuart(seg(t, 1.35, 1.95)));
+        const slashH = 186 * slashIn;
+
+        ctx.save();
+        ctx.globalAlpha = slashOut;
+        ctx.fillStyle = coral;
+
+        // Left-lower half splitting toward Orange Bottom Left
+        ctx.save();
+        ctx.translate(scx - splitSep, scy + splitSep * 0.28);
+        ctx.rotate(slashRot);
+        ctx.fillRect(-10, -slashH * 0.5, 20, slashH);
+        ctx.restore();
+
+        // Right-upper half splitting toward Orange Top Right (appears once split starts)
+        if (splitSep > 1) {
+          ctx.save();
+          ctx.translate(scx + splitSep, scy - splitSep * 0.28);
+          ctx.rotate(slashRot);
+          ctx.fillRect(-10, -slashH * 0.5, 20, slashH);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Circular rotational arc guide during the +90deg bracket morph
+      const arcAlpha =
+        easeOutQuart(seg(t, 1.25, 1.55)) * (1 - easeInOutQuart(seg(t, 2.15, 2.55)));
+      if (arcAlpha > 0.01) {
+        const acx = iconX + iconW / 2;
+        const acy = iconY + iconH / 2;
+        ctx.save();
+        ctx.globalAlpha = arcAlpha * 0.55;
+        ctx.strokeStyle = coral;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(acx, acy, 208, -Math.PI * 0.78, -Math.PI * 0.78 + morphP * Math.PI * 0.52);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(acx, acy, 208, Math.PI * 0.22, Math.PI * 0.22 + morphP * Math.PI * 0.52);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // ----------------------------------------------------------------
+      // PHASE 2: THE EXACT 2 BLACK ELEMENTS AS `<` AND `>` ROTATING +90° INTO `N`
+      // ----------------------------------------------------------------
+      // Starting `<` and `>` positions (clean wide code bracket spread around center)
+      const bracketSpread = lerp(240, 178, introP);
+      const startTopCenter = { x: W / 2 - bracketSpread, y: H / 2 - 14 };
+      const startBotCenter = { x: W / 2 + bracketSpread, y: H / 2 - 14 };
+
+      // Final exact PSD positions of each chevron's pivot inside the mark
+      const endTopCenter = {
+        x: iconX + BLACK_TOP_PIVOT.x * scale,
+        y: iconY + BLACK_TOP_PIVOT.y * scale,
+      };
+      const endBotCenter = {
+        x: iconX + BLACK_BOTTOM_PIVOT.x * scale,
+        y: iconY + BLACK_BOTTOM_PIVOT.y * scale,
+      };
+
+      // Slight graceful orbital curve during the 90° swing so they interlock cleanly
+      const swingArc = Math.sin(morphP * Math.PI) * 34;
+
+      const curTopX = lerp(startTopCenter.x, endTopCenter.x, morphP);
+      const curTopY = lerp(startTopCenter.y, endTopCenter.y, morphP) - swingArc;
+
+      const curBotX = lerp(startBotCenter.x, endBotCenter.x, morphP);
+      const curBotY = lerp(startBotCenter.y, endBotCenter.y, morphP) + swingArc;
+
+      // Exact angle: -90° (-PI/2) makes blackTop point LEFT (`<`) and blackBottom point RIGHT (`>`)
+      // Rotating +90° clockwise to 0° locks them into exact PSD orientation!
+      const angle = lerp(-Math.PI / 2, 0, morphP);
+      const bracketScale = lerp(1.06, 1.0, morphP) * (0.86 + 0.14 * easeOutBack(introP));
+
+      if (introP > 0) {
+        // Draw `<` ---> Icon - Black Top
+        ctx.save();
+        ctx.globalAlpha = clamp01(introP * 2.4) * (1 - exitT);
+        ctx.translate(curTopX, curTopY);
+        ctx.rotate(angle);
+        ctx.scale(bracketScale, bracketScale);
+        ctx.translate(-BLACK_TOP_PIVOT.x * scale, -BLACK_TOP_PIVOT.y * scale);
+        drawPolygon(ctx, POLY_BY_ID.blackTop.pts, scale, ink);
+        ctx.restore();
+
+        // Draw `>` ---> Icon - Black Bottom
+        ctx.save();
+        ctx.globalAlpha = clamp01(introP * 2.4) * (1 - exitT);
+        ctx.translate(curBotX, curBotY);
+        ctx.rotate(angle);
+        ctx.scale(bracketScale, bracketScale);
+        ctx.translate(-BLACK_BOTTOM_PIVOT.x * scale, -BLACK_BOTTOM_PIVOT.y * scale);
+        drawPolygon(ctx, POLY_BY_ID.blackBottom.pts, scale, ink);
+        ctx.restore();
+      }
+
+      // ----------------------------------------------------------------
+      // PHASE 3: SIGNAL CORAL PILLARS SLICE IN & LOCK THE LOGO
+      // ----------------------------------------------------------------
+      if (coralP > 0) {
+        // Orange Bottom Left rises sharply into its exact 41° cut channel
+        ctx.save();
+        ctx.globalAlpha = clamp01(coralP * 2.2) * (1 - exitT);
+        ctx.translate(iconX, iconY + (1 - coralP) * 140);
+        drawPolygon(ctx, POLY_BY_ID.orangeLeft.pts, scale, coral);
+        ctx.restore();
+
+        // Orange Top Right drops sharply into its exact 180° mirror channel
+        ctx.save();
+        ctx.globalAlpha = clamp01(coralP * 2.2) * (1 - exitT);
+        ctx.translate(iconX, iconY - (1 - coralP) * 140);
+        drawPolygon(ctx, POLY_BY_ID.orangeRight.pts, scale, coral);
+        ctx.restore();
+      }
+
+      // Crisp geometric Signal Coral lock-in shock-diamond
+      const impactP = seg(t, 2.32, 2.86);
+      if (impactP > 0 && impactP < 1) {
+        const exp = easeOutExpo(impactP);
+        const icx = iconX + iconW / 2;
+        const icy = iconY + iconH / 2;
+        const rx = (118 + exp * 135) * scale * 0.7;
+        const ry = (102 + exp * 116) * scale * 0.7;
+        ctx.save();
+        ctx.strokeStyle = coral;
+        ctx.globalAlpha = (1 - impactP) * 0.88;
+        ctx.lineWidth = 2.6 * (1 - impactP * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(icx, icy - ry);
+        ctx.lineTo(icx + rx, icy);
+        ctx.lineTo(icx, icy + ry);
+        ctx.lineTo(icx - rx, icy);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ----------------------------------------------------------------
+      // PHASE 4: EXACT PSD WORDMARK WIPE & TAGLINE RISE
+      // ----------------------------------------------------------------
+      const wordX = iconX + 238 * scale;
+      const wordY = iconY + 21 * scale;
+      const wordW = 476 * scale;
+      const wordH = 96 * scale;
+
+      const tagX = iconX + 237 * scale;
+      const tagY = iconY + 137 * scale;
+      const tagW = 478 * scale;
+      const tagH = 28 * scale;
+
+      const wordCanvas = isDark ? masksRef.current.wordDark : masksRef.current.wordLight;
+      const tagCanvas = isDark ? masksRef.current.tagDark : masksRef.current.tagLight;
+
+      if (wordP > 0 && wordCanvas) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(wordX - 4, wordY - 6, (wordW + 8) * wordP, wordH + 12);
+        ctx.clip();
+        ctx.drawImage(wordCanvas, wordX + (1 - wordP) * -32, wordY, wordW, wordH);
+        ctx.restore();
+
+        const barAlpha = clamp01(seg(t, 3.02, 3.14)) * (1 - clamp01(seg(t, 3.72, 3.94)));
+        if (barAlpha > 0.01) {
+          ctx.save();
+          ctx.fillStyle = coral;
+          ctx.globalAlpha = barAlpha * (1 - exitT);
+          ctx.fillRect(wordX + wordW * wordP, wordY - 8, 4, wordH + 16);
+          ctx.restore();
+        }
+      }
+
+      if (tagP > 0 && tagCanvas) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tagX - 4, tagY - 4, tagW + 8, tagH + 8);
+        ctx.clip();
+        ctx.globalAlpha = tagP * 0.92 * (1 - exitT);
+        ctx.drawImage(tagCanvas, tagX, tagY + (1 - tagP) * 26, tagW, tagH);
+        ctx.restore();
+      }
+
+      // Diagonal Specular Sweep across complete lockup
+      const sweepP = seg(t, 3.95, 4.62);
+      if (sweepP > 0 && sweepP < 1) {
+        const sx = iconX - 180 + (fullLockupW + 360) * easeInOutQuart(sweepP);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(iconX - 8, iconY - 8, fullLockupW + 16, iconH + 16);
+        ctx.clip();
+        ctx.translate(sx, iconY + iconH / 2);
+        ctx.rotate((24 * Math.PI) / 180);
+        const grad = ctx.createLinearGradient(-70, 0, 70, 0);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        grad.addColorStop(0.5, isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 77, 42, 0.16)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(-70, -iconH, 140, iconH * 2);
+        ctx.restore();
+      }
+
+      // Lower Swiss Sign-Off
+      const subP = easeOutExpo(seg(t, 3.72, 4.35));
+      if (subP > 0) {
+        const ruleY = iconY + iconH + 74;
+        const ruleHalf = (fullLockupW / 2) * subP;
+        ctx.save();
+        ctx.globalAlpha = subP * (1 - exitT);
+        ctx.strokeStyle = `rgba(${inkRgb}, 0.2)`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - ruleHalf, ruleY);
+        ctx.lineTo(W / 2 + ruleHalf, ruleY);
+        ctx.stroke();
+
+        ctx.fillStyle = muted;
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          '<CODE />  →  NEBTRA  //  STRUCTURED WORKFLOW. SHARED VENTURES.',
+          W / 2,
+          ruleY + 38
+        );
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      if (showHud) {
+        const phaseLabel =
+          t < 1.25
+            ? '01 / < / > CODE BRACKETS'
+            : t < 2.25
+              ? '02 / +90° CHEVRON ROTATION MORPH'
+              : t < 2.95
+                ? '03 / SIGNAL CORAL ANCHOR LOCK'
+                : t < 4.05
+                  ? '04 / WORDMARK SLIT REVEAL'
+                  : t < 5.2
+                    ? '05 / HERO BRAND HOLD'
+                    : '06 / SEAMLESS LOOP RESET';
+        drawDirectorHud(ctx, t, MORPH_DURATION, 'NEBTRA_CODE_MORPH_v2.0', phaseLabel, isDark);
+      }
+    },
+    [reelTheme, showHud, loop]
+  );
+
+  // ==================================================================
+  // RENDERER B: KINETIC 4-LAYER PSD ASSEMBLY (5.20s · 60fps)
+  // ==================================================================
+  const renderVectorAssemblyFrame = useCallback(
+    (t: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const isDark = reelTheme === 'dark';
+      const bg = isDark ? '#111214' : '#F4F3EF';
+      const ink = isDark ? '#F4F3EF' : '#111214';
+      const inkRgb = isDark ? '244, 243, 239' : '17, 18, 20';
+      const muted = isDark ? '#A3A8B0' : '#555A64';
+      const coral = '#FF4D2A';
+
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      const gridAlpha =
+        easeOutQuart(seg(t, 0.0, 0.7)) * (1 - easeInOutQuart(seg(t, 4.55, 5.15)));
+      if (showHud) {
+        ctx.strokeStyle = `rgba(${inkRgb}, ${0.055 * gridAlpha})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let gx = 96; gx < W; gx += 96) {
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, H);
+        }
+        for (let gy = 96; gy < H; gy += 96) {
           ctx.moveTo(0, gy);
           ctx.lineTo(W, gy);
         }
@@ -340,17 +802,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.translate(mcx + ox, mcy + oy);
         ctx.scale(popScale, popScale);
         ctx.translate(-92.5 * scale, -90 * scale);
-
-        ctx.fillStyle = poly.role === 'accent' ? coral : ink;
-        ctx.beginPath();
-        poly.pts.forEach(([px, py], i) => {
-          const sx = px * scale;
-          const sy = py * scale;
-          if (i === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        });
-        ctx.closePath();
-        ctx.fill();
+        drawPolygon(ctx, poly.pts, scale, poly.role === 'accent' ? coral : ink);
         ctx.restore();
       }
 
@@ -373,18 +825,16 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         ctx.beginPath();
         ctx.rect(wordX - 4, wordY - 6, (wordW + 8) * wordReveal, wordH + 12);
         ctx.clip();
-        const slideOffset = (1 - wordReveal) * -36;
-        ctx.drawImage(wordCanvas, wordX + slideOffset, wordY, wordW, wordH);
+        ctx.drawImage(wordCanvas, wordX + (1 - wordReveal) * -36, wordY, wordW, wordH);
         ctx.restore();
 
         const barAlpha =
           clamp01(seg(t, 1.82, 1.94)) * (1 - clamp01(seg(t, 2.48, 2.72)));
         if (barAlpha > 0.01) {
-          const bx = wordX + wordW * wordReveal;
           ctx.save();
           ctx.fillStyle = coral;
           ctx.globalAlpha = barAlpha * (1 - exitT);
-          ctx.fillRect(bx, wordY - 8, 4, wordH + 16);
+          ctx.fillRect(wordX + wordW * wordReveal, wordY - 8, 4, wordH + 16);
           ctx.restore();
         }
       }
@@ -445,39 +895,6 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       ctx.restore();
 
       if (showHud) {
-        const pad = 56;
-        const brk = 26;
-        ctx.save();
-        ctx.strokeStyle = `rgba(${inkRgb}, 0.28)`;
-        ctx.lineWidth = 2;
-
-        const corners: [number, number, number, number][] = [
-          [pad, pad, 1, 1],
-          [W - pad, pad, -1, 1],
-          [pad, H - pad, 1, -1],
-          [W - pad, H - pad, -1, -1],
-        ];
-        ctx.beginPath();
-        for (const [cx, cy, dx, dy] of corners) {
-          ctx.moveTo(cx, cy + dy * brk);
-          ctx.lineTo(cx, cy);
-          ctx.lineTo(cx + dx * brk, cy);
-        }
-        ctx.stroke();
-
-        ctx.font = '600 16px "JetBrains Mono", monospace';
-        ctx.fillStyle = coral;
-        ctx.textAlign = 'left';
-        ctx.fillText('● REC  [NEBTRA_MOTION_v2.0]', pad + 18, pad + 24);
-
-        ctx.fillStyle = muted;
-        ctx.textAlign = 'right';
-        ctx.fillText(
-          `1920×1080  //  60 FPS  //  ${isDark ? 'OBSIDIAN CUT' : 'ALABASTER CUT'}`,
-          W - pad - 18,
-          pad + 24
-        );
-
         const phaseLabel =
           t < 0.45
             ? '01 / GRID CALIBRATION'
@@ -488,29 +905,25 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                 : t < 4.5
                   ? '04 / HERO BRAND HOLD'
                   : '05 / SEAMLESS LOOP RESET';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = muted;
-        ctx.fillText(phaseLabel, pad + 18, H - pad - 14);
-
-        const frames = Math.floor((t % 1) * 60);
-        const secs = Math.floor(t);
-        const tc = `00:00:0${secs}:${String(frames).padStart(2, '0')} / 00:00:05:12`;
-        ctx.textAlign = 'right';
-        ctx.fillStyle = ink;
-        ctx.fillText(tc, W - pad - 18, H - pad - 14);
-
-        ctx.fillStyle = `rgba(${inkRgb}, 0.1)`;
-        ctx.fillRect(pad, H - pad + 14, W - pad * 2, 3);
-        ctx.fillStyle = coral;
-        ctx.fillRect(pad, H - pad + 14, (W - pad * 2) * (t / DURATION), 3);
-        ctx.restore();
+        drawDirectorHud(ctx, t, VECTOR_DURATION, 'NEBTRA_MOTION_v2.0', phaseLabel, isDark);
       }
     },
     [reelTheme, showHud, loop]
   );
 
+  const renderActiveCanvasFrame = useCallback(
+    (t: number) => {
+      if (activeTab === 'codeMorph') {
+        renderCodeMorphFrame(t);
+      } else {
+        renderVectorAssemblyFrame(t);
+      }
+    },
+    [activeTab, renderCodeMorphFrame, renderVectorAssemblyFrame]
+  );
+
   useEffect(() => {
-    if (activeTab !== 'vector') return;
+    if (!isCanvasTab) return;
     lastFrameRef.current = performance.now();
 
     const step = (now: number) => {
@@ -520,22 +933,22 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       if (playing && !recording) {
         let next = timeRef.current + dt * speed;
         if (loop) {
-          if (next >= DURATION) next = next % DURATION;
-        } else if (next >= HOLD_STOP_TIME) {
-          next = HOLD_STOP_TIME;
+          if (next >= activeDuration) next = next % activeDuration;
+        } else if (next >= activeHoldStop) {
+          next = activeHoldStop;
           setPlaying(false);
         }
         timeRef.current = next;
         setDisplayTime(next);
       }
 
-      renderFrame(timeRef.current);
+      renderActiveCanvasFrame(timeRef.current);
       rafRef.current = requestAnimationFrame(step);
     };
 
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [activeTab, playing, speed, loop, recording, renderFrame]);
+  }, [isCanvasTab, playing, speed, loop, recording, activeDuration, activeHoldStop, renderActiveCanvasFrame]);
 
   const handleExportVideo = async () => {
     const canvas = canvasRef.current;
@@ -553,10 +966,11 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     ];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 
+    const prefix = activeTab === 'codeMorph' ? 'nebtra-code-to-logo' : 'nebtra-logo-motion';
     setRecording(true);
     setPlaying(false);
     setRecordProgress(0);
-    onPushLog('MOTION', `Recording 1920×1080 60fps ${reelTheme.toUpperCase()} logo video...`);
+    onPushLog('MOTION', `Recording 1920×1080 60fps ${prefix} (${reelTheme.toUpperCase()})...`);
 
     const stream = canvas.captureStream(60);
     const chunks: BlobPart[] = [];
@@ -573,7 +987,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const filename = `nebtra-logo-motion-${reelTheme}-1080p.webm`;
+      const filename = `${prefix}-${reelTheme}-1080p.webm`;
       a.href = url;
       a.download = filename;
       a.click();
@@ -585,7 +999,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       onPushLog('EXPORT', `Saved 1080p motion graphic video (${filename})`);
     };
 
-    const exportDuration = 4.6;
+    const exportDuration = activeTab === 'codeMorph' ? 5.15 : 4.6;
     const startTs = performance.now();
     recorder.start();
 
@@ -595,7 +1009,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
       timeRef.current = clamped;
       setDisplayTime(clamped);
       setRecordProgress(Math.round((clamped / exportDuration) * 100));
-      renderFrame(clamped);
+      renderActiveCanvasFrame(clamped);
 
       if (elapsed < exportDuration) {
         requestAnimationFrame(recordTick);
@@ -611,29 +1025,55 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
     timeRef.current = 0;
     setDisplayTime(0);
     setPlaying(true);
-    onPushLog('MOTION', `Replayed NEBTRA 60fps logo reveal (${reelTheme.toUpperCase()} cut)`);
+    onPushLog(
+      'MOTION',
+      `Replayed ${activeTab === 'codeMorph' ? '< > Code-to-Logo Morph' : '4-Layer Vector Assembly'} (${reelTheme.toUpperCase()} cut)`
+    );
   };
 
   const handleScrub = (val: number) => {
     timeRef.current = val;
     setDisplayTime(val);
-    renderFrame(val);
+    renderActiveCanvasFrame(val);
   };
 
-  const chapterMarkers = [
-    { t: 0.0, label: '01 Grid' },
-    { t: 0.45, label: '02 Assemble' },
-    { t: 1.85, label: '03 Wordmark' },
-    { t: 2.9, label: '04 Sweep' },
-    { t: 3.8, label: '05 Hold' },
-  ];
+  const chapterMarkers =
+    activeTab === 'codeMorph'
+      ? [
+          { t: 0.72, label: '01 < / >' },
+          { t: 1.78, label: '02 Rotate 90°' },
+          { t: 2.55, label: '03 Coral Lock' },
+          { t: 3.45, label: '04 Wordmark' },
+          { t: 4.55, label: '05 Hold' },
+        ]
+      : [
+          { t: 0.0, label: '01 Grid' },
+          { t: 0.45, label: '02 Assemble' },
+          { t: 1.85, label: '03 Wordmark' },
+          { t: 2.9, label: '04 Sweep' },
+          { t: 3.8, label: '05 Hold' },
+        ];
 
   return (
     <div className="motion-studio-shell">
-      {/* Mode Switcher Bar: Official 3D MP4 Reel vs Interactive 60fps Vector Engine */}
+      {/* 3-Reel Switcher Toolbar */}
       <div className="stage-toolbar">
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <div className="theme-toggle" style={{ minHeight: 36 }} role="tablist" aria-label="Motion reel source">
+          <div className="theme-toggle" style={{ minHeight: 36, flexWrap: 'wrap' }} role="tablist" aria-label="Motion reel source">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'codeMorph'}
+              className={`theme-btn ${activeTab === 'codeMorph' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('codeMorph');
+                setPlaying(true);
+                onPushLog('MOTION', 'Loaded < > Code-Brackets to Logo Morph (60fps)');
+              }}
+            >
+              <Code2 size={12} />
+              01 / &lt;&gt; Code-to-Logo
+            </button>
             <button
               type="button"
               role="tab"
@@ -645,7 +1085,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
               }}
             >
               <Clapperboard size={12} />
-              01 / Cinematic Film (MP4)
+              02 / Cinematic Film (MP4)
             </button>
             <button
               type="button"
@@ -654,11 +1094,12 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
               className={`theme-btn ${activeTab === 'vector' ? 'active' : ''}`}
               onClick={() => {
                 setActiveTab('vector');
-                onPushLog('MOTION', 'Loaded Interactive 60fps Vector Motion Engine');
+                setPlaying(true);
+                onPushLog('MOTION', 'Loaded Kinetic 4-Layer Assembly Engine (60fps)');
               }}
             >
               <Sparkles size={12} />
-              02 / 60fps Vector Engine
+              03 / Kinetic 4-Layer
             </button>
           </div>
         </div>
@@ -686,7 +1127,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                   onClick={() => {
                     setReelTheme('dark');
                     setThemeLockedByUser(true);
-                    onPushLog('MOTION', 'Switched vector reel → OBSIDIAN DARK CUT');
+                    onPushLog('MOTION', 'Switched motion reel → OBSIDIAN DARK CUT');
                   }}
                 >
                   <Moon size={12} />
@@ -698,7 +1139,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                   onClick={() => {
                     setReelTheme('light');
                     setThemeLockedByUser(true);
-                    onPushLog('MOTION', 'Switched vector reel → ALABASTER LIGHT CUT');
+                    onPushLog('MOTION', 'Switched motion reel → ALABASTER LIGHT CUT');
                   }}
                 >
                   <Sun size={12} />
@@ -720,7 +1161,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
         </div>
       </div>
 
-      {/* TAB 1: OFFICIAL CINEMATIC MP4 REEL */}
+      {/* OFFICIAL MP4 FILM VIEW */}
       {activeTab === 'official' ? (
         <>
           <div className="motion-viewport" onClick={toggleVidPlay} title="Click video to Play / Pause">
@@ -835,7 +1276,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
           </div>
         </>
       ) : (
-        /* TAB 2: INTERACTIVE 60FPS VECTOR MOTION STUDIO */
+        /* 60FPS 1080P CANVAS MOTION GRAPHIC VIEW (Code-to-Logo Morph OR Kinetic 4-Layer) */
         <>
           <div
             className="motion-viewport"
@@ -850,7 +1291,11 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
               width={W}
               height={H}
               className="motion-canvas"
-              aria-label="NEBTRA interactive 60fps vector logo motion graphic"
+              aria-label={
+                activeTab === 'codeMorph'
+                  ? 'NEBTRA code brackets to logo morph motion graphic'
+                  : 'NEBTRA kinetic 4-layer logo assembly motion graphic'
+              }
             />
 
             {recording && (
@@ -866,27 +1311,32 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
               <input
                 type="range"
                 min={0}
-                max={DURATION}
+                max={activeDuration}
                 step={0.01}
                 value={displayTime}
                 disabled={recording}
-                aria-label="Vector motion reel timeline scrubber"
+                aria-label="Motion reel timeline scrubber"
                 className="nebtra-range"
                 onChange={(e) => handleScrub(Number(e.target.value))}
               />
               <div className="motion-chapters">
-                {chapterMarkers.map((c) => (
-                  <button
-                    key={c.label}
-                    type="button"
-                    className={`chapter-chip ${
-                      displayTime >= c.t && displayTime < c.t + 0.9 ? 'active' : ''
-                    }`}
-                    onClick={() => handleScrub(c.t)}
-                  >
-                    {c.label}
-                  </button>
-                ))}
+                {chapterMarkers.map((c, idx) => {
+                  const nextT = chapterMarkers[idx + 1]?.t ?? activeDuration + 1;
+                  const isActive =
+                    idx === 0
+                      ? displayTime < nextT
+                      : displayTime >= c.t && displayTime < nextT;
+                  return (
+                    <button
+                      key={c.label}
+                      type="button"
+                      className={`chapter-chip ${isActive ? 'active' : ''}`}
+                      onClick={() => handleScrub(c.t)}
+                    >
+                      {c.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -897,7 +1347,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                   className="btn btn-sm btn-inverted"
                   disabled={recording}
                   onClick={() => {
-                    if (!playing && timeRef.current >= HOLD_STOP_TIME - 0.05) {
+                    if (!playing && timeRef.current >= activeHoldStop - 0.05) {
                       timeRef.current = 0;
                     }
                     setPlaying((p) => !p);
@@ -918,7 +1368,7 @@ export const LogoMotionStudio: React.FC<LogoMotionStudioProps> = ({
                 </button>
 
                 <span className="mono tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)', paddingInline: 6 }}>
-                  {displayTime.toFixed(2)}s / {DURATION.toFixed(2)}s
+                  {displayTime.toFixed(2)}s / {activeDuration.toFixed(2)}s
                 </span>
               </div>
 

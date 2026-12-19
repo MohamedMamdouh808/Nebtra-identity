@@ -672,8 +672,8 @@ export function App() {
                 <h2 className="section-title">Logo Motion Graphic Studio</h2>
               </div>
               <div className="section-meta">
-                Watch and download the official NEBTRA cinematic brand film (HD MP4) or switch to
-                the real-time 1920×1080 60fps vector motion engine in Dark and Light cuts.
+                Three broadcast-ready motion reels: the signature <code className="mono">&lt; / &gt;</code> code-brackets-to-logo
+                rotation morph, the official cinematic MP4 film, and the kinetic 4-layer PSD assembly—all with 1-click export.
               </div>
             </div>
 
