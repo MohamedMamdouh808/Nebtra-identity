@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   Copy,
   Download,
@@ -27,6 +28,7 @@ import { NebtraLockup, NebtraMark } from './components/NebtraLogo';
 import { LogoMotionStudio } from './components/LogoMotionStudio';
 import { FacetedModularPattern, GenerativeMeshPattern } from './components/BrandPatterns';
 import { TelemetryDeck, type TelemetryLogEntry } from './components/TelemetryDeck';
+import { NebtraLandingPage } from './components/landing/NebtraLandingPage';
 
 function formatTimestamp(): string {
   const now = new Date();
@@ -34,6 +36,14 @@ function formatTimestamp(): string {
 }
 
 export function App() {
+  const [viewMode, setViewMode] = useState<'landing' | 'system'>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'system' || window.location.hash === '#system') {
+      return 'system';
+    }
+    return 'landing';
+  });
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [swissGrid, setSwissGrid] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -113,6 +123,19 @@ export function App() {
     pushLog('THEME', `Switched studio theme → ${next === 'light' ? 'LIGHT (ALABASTER)' : 'DARK (OBSIDIAN)'}`);
   };
 
+  const handleSwitchView = useCallback((next: 'landing' | 'system') => {
+    setViewMode(next);
+    const url = new URL(window.location.href);
+    url.hash = '';
+    if (next === 'system') {
+      url.searchParams.set('view', 'system');
+    } else {
+      url.searchParams.delete('view');
+    }
+    window.history.replaceState({}, '', url.toString());
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleCopyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -155,6 +178,16 @@ export function App() {
   const passAALarge = contrastRatio >= 3.0;
   const passAAA = contrastRatio >= 7.0;
 
+  if (viewMode === 'landing') {
+    return (
+      <NebtraLandingPage
+        theme={theme}
+        onToggleTheme={() => handleSetTheme(theme === 'light' ? 'dark' : 'light')}
+        onOpenBrandSystem={() => handleSwitchView('system')}
+      />
+    );
+  }
+
   return (
     <div className="nebtra-app">
       {/* STICKY SWISS OS HEADER */}
@@ -194,6 +227,17 @@ export function App() {
           </nav>
 
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => handleSwitchView('landing')}
+              style={{ padding: '6px 10px', fontSize: 11 }}
+              title="Back to NEBTRA Demo Landing Page"
+            >
+              <ArrowLeft size={13} />
+              Demo Landing
+            </button>
+
             <div className="sys-pill tabular">
               <span className="pulse-dot" />
               <span>[NEBTRA_SYS_v2.0]</span>
